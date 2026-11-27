@@ -4,8 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#151515">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="İşe İşe Doldur">
   <meta name="description" content="Arkadaşlarınla işeme saatlerini kaydet, gününü ve ortak ritminizi gör.">
   <title>işe işe doldur — arkadaşlarla işeme günlüğü</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <link rel="preconnect" href="https://esm.sh">
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -19,6 +24,7 @@
 
       <nav class="desktop-nav" aria-label="Ana menü">
         <button class="nav-link active" data-view="today">Bugün</button>
+        <button class="nav-link" data-view="board">1.440 Tablo</button>
         <button class="nav-link" data-view="friends">Arkadaşlar</button>
         <button class="nav-link" data-view="history">Geçmiş</button>
       </nav>
@@ -75,7 +81,13 @@
         <section class="view active" id="todayView" data-page="today">
           <div class="page-heading">
             <div><span class="kicker" id="todayLabel">BUGÜN</span><h1>Selam, <span id="helloName">arkadaş</span>.</h1><p>Bugünün küçük molalarını burada tutuyoruz.</p></div>
-            <div class="live-badge"><i></i> Canlı</div>
+            <div class="heading-side">
+              <figure class="mascot-sticker">
+                <img src="./assets/mascot.png" alt="İşe işe doldur komik maskotu">
+                <figcaption>Sıvı takibi ciddi iştir.</figcaption>
+              </figure>
+              <div class="live-badge"><i></i> Canlı</div>
+            </div>
           </div>
 
           <div class="today-grid">
@@ -159,6 +171,51 @@
           </div>
         </section>
 
+        <section class="view" id="boardView" data-page="board">
+          <div class="page-heading compact board-heading">
+            <div><span class="kicker">ORTAK HEDEF</span><h1>1.440 dakika</h1><p>Her satır bir saat, her kare bir dakika. Gün bitmeden boş kare bırakmayın.</p></div>
+            <span class="board-live"><i></i> Supabase'den canlı</span>
+          </div>
+
+          <div class="board-stat-grid" aria-label="Dakika tablosu özeti">
+            <article><strong id="boardFilled">0</strong><span>/ 1.440 dolu dakika</span></article>
+            <article><strong id="boardRemaining">1.440</strong><span>kalan dakika</span></article>
+            <article><strong id="boardOverlap">0</strong><span>çakışan dakika</span></article>
+            <article class="board-percent-card"><strong id="boardPercent">%0</strong><span>tamamlandı</span></article>
+          </div>
+
+          <article class="card minute-board-card">
+            <div class="section-head board-section-head">
+              <div><span class="eyebrow">CANLI REKABET TABLOSU</span><h2>Günün dakika haritası</h2><p>Herkesi birlikte gör veya bir oyuncunun tablosuna geç.</p></div>
+              <div class="board-filters" id="boardFilters" aria-label="Oyuncu tablosu seç"></div>
+            </div>
+            <div class="board-progress" aria-hidden="true"><i id="boardProgress"></i></div>
+            <div class="minute-board-scroll" tabindex="0" aria-label="24 saat ve 1.440 dakikalık tablo">
+              <div class="minute-board" id="minuteBoard"></div>
+            </div>
+            <div class="board-legend" id="boardLegend"></div>
+            <p class="board-help" id="boardHelp">Kendi tablonu veya “Herkes” görünümünü seçip geçmiş bir kareye dokunarak kayıt ekleyebilirsin.</p>
+          </article>
+
+          <div class="board-competition-grid">
+            <article class="card">
+              <div class="section-head"><div><span class="eyebrow">SIRALAMA</span><h2>Bugünün rekabeti</h2></div></div>
+              <div id="boardLeaderboard"></div>
+            </article>
+            <article class="card board-mission-card">
+              <span class="eyebrow">GÜNÜN GÖREVİ</span>
+              <h2 id="boardMissionTitle">İlk boş dakikayı kapatın.</h2>
+              <p id="boardMissionDetail">Tablo doldukça ortak hedefe yaklaşacaksınız.</p>
+              <button class="secondary-button" id="jumpToGapButton" type="button">İlk boş dakikayı bul</button>
+            </article>
+          </div>
+
+          <article class="card badges-card">
+            <div class="section-head"><div><span class="eyebrow">ROZETLER</span><h2>Herkesin kupa dolabı</h2><p>Toplam doldurma sayın arttıkça eski rozetlerin yeniden açılır.</p></div><span class="count-chip">5 HEDEF</span></div>
+            <div class="badge-players" id="badgePlayers"></div>
+          </article>
+        </section>
+
         <section class="view" id="historyView" data-page="history">
           <div class="page-heading compact">
             <div><span class="kicker">GEÇMİŞ</span><h1>Kayıt geçmişin</h1><p>Son 14 günün molaları, gün gün.</p></div>
@@ -175,6 +232,7 @@
 
     <nav class="mobile-nav" aria-label="Mobil menü" hidden>
       <button class="mobile-nav-item active" data-view="today"><span>⌂</span>Bugün</button>
+      <button class="mobile-nav-item" data-view="board"><span>▦</span>Tablo</button>
       <button class="mobile-nav-item" data-view="friends"><span>◎</span>Arkadaşlar</button>
       <button class="mobile-nav-item" data-view="history"><span>◷</span>Geçmiş</button>
     </nav>
@@ -189,6 +247,12 @@
   </dialog>
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  <aside class="install-banner" id="installBanner" hidden>
+    <img src="./assets/icon-192.png" alt="" width="52" height="52">
+    <div><strong>Telefonuna uygulama olarak ekle</strong><p id="installText">Tek dokunuşla aç, kayıtları kaçırma.</p></div>
+    <button class="primary-button" id="installButton" type="button">Uygulamayı yükle</button>
+    <button class="install-close" id="installClose" type="button" aria-label="Kurulum önerisini kapat">×</button>
+  </aside>
   <div class="loading-layer" id="loadingLayer" hidden><span class="loader"></span><p>Günlük hazırlanıyor…</p></div>
 
   <script type="module" src="./app.js"></script>

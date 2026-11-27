@@ -28,6 +28,8 @@ const state = {
   selectedColor: COLORS[0].hex,
   busy: false,
   realtimeTimer: null,
+  boardPlayer: 'all',
+  installPrompt: null,
 };
 
 function zonedParts(date = new Date()) {
@@ -183,7 +185,7 @@ function showApp() {
 }
 
 function switchView(viewName) {
-  const safeView = ['today', 'friends', 'history'].includes(viewName) ? viewName : 'today';
+  const safeView = ['today', 'board', 'friends', 'history'].includes(viewName) ? viewName : 'today';
   document.querySelectorAll('.view').forEach((view) => view.classList.toggle('active', view.dataset.page === safeView));
   document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === safeView));
   history.replaceState(null, '', `#${safeView}`);
@@ -196,6 +198,95 @@ function myMarksForDay(key) {
 
 function marksForDay(key) {
   return state.marks.filter((mark) => mark.marked_day === key);
+}
+
+function safeColor(value, fallback = '#59605b') {
+  return /^#[0-9a-f]{6}$/i.test(value || '') ? value : fallback;
+}
+
+function minuteFill(marks) {
+  const colors = [...new Set(marks.map((mark) => safeColor(playerByName(mark.name)?.color)).filter(Boolean))];
+  if (!colors.length) return '';
+  if (colors.length === 1) return colors[0];
+  const slice = 100 / colors.length;
+  return `conic-gradient(${colors.map((color, index) => `${color} ${index * slice}% ${(index + 1) * slice}%`).join(',')})`;
+}
+
+function renderMinuteBoard() {
+  const todayMarks = marksForDay(todayKey());
+  const minuteMap = new Map();
+  todayMarks.forEach((mark) => {
+    if (!minuteMap.has(mark.minute_of_day)) minuteMap.set(mark.minute_of_day, []);
+    minuteMap.get(mark.minute_of_day).push(mark);
+  });
+
+  const covered = minuteMap.size;
+  const overlap = [...minuteMap.values()].filter((marks) => new Set(marks.map((mark) => mark.name)).size > 1).length;
+  const percentage = (covered / 1440) * 100;
+  $('boardFilled').textContent = covered.toLocaleString('tr-TR');
+  $('boardRemaining').textContent = (1440 - covered).toLocaleString('tr-TR');
+  $('boardOverlap').textContent = overlap.toLocaleString('tr-TR');
+  $('boardPercent').textContent = `%${percentage.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
+  $('boardProgress').style.width = `${percentage}%`;
+
+  const filters = [{ name: 'all', label: 'Herkes', color: 'var(--acid)' }, ...NAMES.map((name) => ({
+    name,
+    label: name,
+    color: safeColor(playerByName(name)?.color),
+  }))];
+  $('boardFilters').innerHTML = filters.map((filter) => `<button type="button" class="board-filter ${state.boardPlayer === filter.name ? 'active' : ''}" data-board-player="${filter.name}" style="--filter-color:${filter.color}">${escapeHtml(filter.label)}</button>`).join('');
+
+  const visibleForMinute = (minute) => {
+    const all = minuteMap.get(minute) || [];
+    return state.boardPlayer === 'all' ? all : all.filter((mark) => mark.name === state.boardPlayer);
+  };
+  let html = '<span class="board-corner">SAAT</span>';
+  for (let minute = 0; minute < 60; minute += 1) html += `<span class="minute-heading">${pad(minute)}</span>`;
+  for (let hour = 0; hour < 24; hour += 1) {
+    html += `<span class="hour-heading">${pad(hour)}:00</span>`;
+    for (let minute = 0; minute < 60; minute += 1) {
+      const index = hour * 60 + minute;
+      const visible = visibleForMinute(index);
+      const everyone = minuteMap.get(index) || [];
+      const mine = everyone.some((mark) => mark.name === state.me?.name);
+      const canEdit = state.boardPlayer === 'all' || state.boardPlayer === state.me?.name;
+      const future = index > currentMinute();
+      const people = visible.length ? visible.map((mark) => mark.name).join(' + ') : 'Boş';
+      const background = minuteFill(visible);
+      html += `<button type="button" class="minute-cell ${visible.length ? 'filled' : ''} ${mine ? 'mine' : ''}" data-board-minute="${index}" style="${background ? `background:${background}` : ''}" title="${minuteLabel(index)} · ${escapeHtml(people)}" aria-label="${minuteLabel(index)} · ${escapeHtml(people)}" ${(!canEdit || future) ? 'disabled' : ''}></button>`;
+    }
+  }
+  $('minuteBoard').innerHTML = html;
+
+  $('boardLegend').innerHTML = NAMES.map((name) => `<span><i style="background:${safeColor(playerByName(name)?.color)}"></i>${escapeHtml(name)}</span>`).join('');
+  const ranked = NAMES.map((name) => ({ name, count: todayMarks.filter((mark) => mark.name === name).length }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'tr'));
+  $('boardLeaderboard').innerHTML = ranked.map((item, index) => `<div class="leader-row"><span class="leader-rank">${index + 1}</span><span class="leader-name"><i class="mini-dot" style="background:${safeColor(playerByName(item.name)?.color)}"></i>${escapeHtml(item.name)}</span><span class="leader-score">${item.count} dakika</span></div>`).join('');
+
+  const firstGap = Array.from({ length: currentMinute() + 1 }, (_, minute) => minute).find((minute) => !minuteMap.has(minute));
+  $('boardMissionTitle').textContent = firstGap === undefined ? 'Şu ana kadarki tüm dakikalar dolu!' : `${minuteLabel(firstGap)} hâlâ boş.`;
+  $('boardMissionDetail').textContent = firstGap === undefined ? 'Sıradaki dakika açıldığında seri devam edebilir.' : 'Bu dakikayı ilk kapatan kişi rekabette öne geçsin.';
+  $('jumpToGapButton').disabled = firstGap === undefined;
+  $('jumpToGapButton').dataset.minute = firstGap ?? '';
+  renderBadges();
+}
+
+function renderBadges() {
+  const badges = [
+    ['💧', 'Dona Düşen İlk Damla', 1],
+    ['🚽', '30. Sidik', 30],
+    ['🌊', 'Şelale Düşün', 100],
+    ['🚿', 'İşemek Başarmanın Yarısıdır', 720],
+    ['🏆', 'Won Won Won', 1440],
+  ];
+  $('badgePlayers').innerHTML = NAMES.map((name) => {
+    const total = state.marks.filter((mark) => mark.name === name).length;
+    const color = safeColor(playerByName(name)?.color);
+    return `<section class="badge-player" style="--badge-color:${color}">
+      <div class="badge-player-head"><span><i></i><strong>${escapeHtml(name)}</strong></span><b>${total.toLocaleString('tr-TR')} doldurma</b></div>
+      <div class="badge-grid">${badges.map(([emoji, title, target]) => `<div class="achievement ${total >= target ? 'earned' : 'locked'}"><span class="badge-emoji">${emoji}</span><div><strong>${title}</strong><small>${target.toLocaleString('tr-TR')} doldurma · ${total >= target ? 'Kazanıldı' : 'Kilitli'}</small></div></div>`).join('')}</div>
+    </section>`;
+  }).join('');
 }
 
 function renderToday() {
@@ -374,7 +465,56 @@ function renderAll() {
   if (!state.me) return;
   renderToday();
   renderFriends();
+  renderMinuteBoard();
   renderHistory();
+}
+
+async function toggleBoardMinute(minute) {
+  if (!state.me || state.busy || minute > currentMinute()) return;
+  if (state.boardPlayer !== 'all' && state.boardPlayer !== state.me.name) return;
+  const mine = marksForDay(todayKey()).some((mark) => mark.name === state.me.name && mark.minute_of_day === minute);
+  if (mine) await removeMark(todayKey(), minute);
+  else await addMark(todayKey(), minute, 'board');
+}
+
+function setupInstallExperience() {
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (standalone || sessionStorage.getItem('install-banner-closed')) return;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (isIos) {
+    $('installText').textContent = 'Safari’de Paylaş’a, ardından “Ana Ekrana Ekle”ye dokun.';
+    $('installButton').textContent = 'Nasıl eklenir?';
+    $('installBanner').hidden = false;
+  }
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    state.installPrompt = event;
+    $('installText').textContent = 'Tek dokunuşla aç, kayıtları kaçırma.';
+    $('installButton').textContent = 'Uygulamayı yükle';
+    $('installBanner').hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    state.installPrompt = null;
+    $('installBanner').hidden = true;
+    toast('Uygulama ana ekrana eklendi.');
+  });
+}
+
+async function installApp() {
+  if (!state.installPrompt) {
+    toast('Safari’de Paylaş menüsünden “Ana Ekrana Ekle”yi seç.', 'success');
+    return;
+  }
+  await state.installPrompt.prompt();
+  await state.installPrompt.userChoice;
+  state.installPrompt = null;
+  $('installBanner').hidden = true;
+}
+
+function removeNetlifyBadge() {
+  const remove = () => document.querySelectorAll('[data-netlify-drawer], #netlify-drawer, .netlify-drawer, iframe[title*="Netlify" i]').forEach((element) => element.remove());
+  remove();
+  new MutationObserver(remove).observe(document.documentElement, { childList: true, subtree: true });
 }
 
 async function loadAll({ silent = false } = {}) {
@@ -615,10 +755,34 @@ function bindEvents() {
   $('closeProfile').addEventListener('click', () => $('profileDialog').close());
   $('profileDialog').addEventListener('click', (event) => { if (event.target === $('profileDialog')) $('profileDialog').close(); });
   $('switchAccountButton').addEventListener('click', switchAccount);
+  $('boardFilters').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-board-player]');
+    if (!button) return;
+    state.boardPlayer = button.dataset.boardPlayer;
+    renderMinuteBoard();
+  });
+  $('minuteBoard').addEventListener('click', (event) => {
+    const cell = event.target.closest('[data-board-minute]');
+    if (cell) toggleBoardMinute(Number(cell.dataset.boardMinute));
+  });
+  $('jumpToGapButton').addEventListener('click', () => {
+    const minute = Number($('jumpToGapButton').dataset.minute);
+    const cell = $('minuteBoard').querySelector(`[data-board-minute="${minute}"]`);
+    cell?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    cell?.focus();
+  });
+  $('installButton').addEventListener('click', installApp);
+  $('installClose').addEventListener('click', () => {
+    sessionStorage.setItem('install-banner-closed', '1');
+    $('installBanner').hidden = true;
+  });
 }
 
 async function init() {
   bindEvents();
+  setupInstallExperience();
+  removeNetlifyBadge();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   renderColors();
   setDefaultInputs();
   updateClock();
