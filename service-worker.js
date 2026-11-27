@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ise-ise-doldur-v3';
+const CACHE_NAME = 'ise-ise-doldur-v4';
 const APP_SHELL = [
   './',
   './index.html',

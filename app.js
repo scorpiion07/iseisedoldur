@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 
-const SUPABASE_URL = 'https://tqvhjubflkwowrmkxtjf.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_Uw-5zcr7yW5y_Nh7eQ_pDg_4JQgjx49';
+const SUPABASE_URL = 'https://oxgibejyirweymvseazt.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_oHxUHnT2W9LjQ-mtuM-zTg_VxxUOLJh';
 const TIME_ZONE = 'Europe/Istanbul';
 const NAMES = ['Mert', 'Durdu', 'Ali', 'Cengiz'];
 const COLORS = [
